@@ -41,6 +41,13 @@ CREATE TABLE IF NOT EXISTS api_calls (
   responded_at   INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_api_calls_order ON api_calls (order_no, id);
+
+-- 결제 취소 기록. 실제 결제 취소 대신 남긴다. 주문당 한 번만 저장된다.
+CREATE TABLE IF NOT EXISTS payment_cancels (
+  order_no     TEXT PRIMARY KEY REFERENCES orders (order_no),
+  amount       INTEGER NOT NULL,
+  canceled_at  INTEGER NOT NULL
+);
 `;
 
 export function openDb(file: string): DatabaseSync {

@@ -1,7 +1,7 @@
 // 주문 처리 규칙. 상태 흐름은 docs/design.md에 정리되어 있다.
 import { randomBytes } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { lookupIssue, requestIssue, type VendorResult } from "./vendor-client.ts";
+import { lookupIssue, requestCancel, requestIssue, type VendorResult } from "./vendor-client.ts";
 
 export type OrderStatus =
   | "ISSUING"
@@ -145,7 +145,7 @@ export function findDueOrders(db: DatabaseSync, now = Date.now(), limit = 20): O
   return db
     .prepare(
       `SELECT * FROM orders
-       WHERE status IN ('ISSUING', 'UNKNOWN') AND next_check_at <= ?
+       WHERE status IN ('ISSUING', 'UNKNOWN', 'CANCELING') AND next_check_at <= ?
        ORDER BY next_check_at LIMIT ?`,
     )
     .all(now, limit) as Order[];
@@ -153,16 +153,18 @@ export function findDueOrders(db: DatabaseSync, now = Date.now(), limit = 20): O
 
 /** 결과를 모르는 주문을 발송사에 조회해서 확정한다. */
 export async function checkOrder(db: DatabaseSync, order: Order): Promise<void> {
+  const status = order.status === "CANCELING" ? "CANCELING" : "UNKNOWN";
   // 확인할 주문을 먼저 차지한다. 다른 곳에서 이미 가져갔으면 check_count가 달라져 changes가 0이 된다.
   const { changes } = db
     .prepare(
-      `UPDATE orders SET status = 'UNKNOWN', check_count = check_count + 1, next_check_at = ?, updated_at = ?
+      `UPDATE orders SET status = ?, check_count = check_count + 1, next_check_at = ?, updated_at = ?
        WHERE order_no = ? AND status = ? AND check_count = ?`,
     )
-    .run(Date.now() + IN_FLIGHT_MS, Date.now(), order.order_no, order.status, order.check_count);
+    .run(status, Date.now() + IN_FLIGHT_MS, Date.now(), order.order_no, order.status, order.check_count);
   if (changes === 0) return;
 
-  await resolveIssue(db, order);
+  if (status === "CANCELING") await resolveCancel(db, order.order_no);
+  else await resolveIssue(db, order);
   scheduleNextCheck(db, order.order_no);
 }
 
@@ -180,7 +182,7 @@ async function resolveIssue(db: DatabaseSync, order: Order): Promise<void> {
 /** 아직 확정되지 않았으면 간격을 두 배씩 늘려 다시 확인하고, 횟수를 넘기면 사람에게 넘긴다. */
 function scheduleNextCheck(db: DatabaseSync, orderNo: string): void {
   const order = getOrder(db, orderNo);
-  if (order.status !== "UNKNOWN") return;
+  if (order.status !== "UNKNOWN" && order.status !== "CANCELING") return;
   if (order.check_count >= MAX_CHECKS) {
     transition(db, orderNo, order.status, "MANUAL_REVIEW", {
       last_error: `${MAX_CHECKS}번 확인했지만 결과를 알 수 없음`,
@@ -197,14 +199,79 @@ function scheduleNextCheck(db: DatabaseSync, orderNo: string): void {
 /** 관리자가 직접 다시 확인한다. 확인 횟수는 처음부터 다시 센다. */
 export async function recheckOrder(db: DatabaseSync, orderNo: string): Promise<Order> {
   const order = getOrder(db, orderNo);
-  if (order.status !== "UNKNOWN" && order.status !== "MANUAL_REVIEW") {
+  if (!["UNKNOWN", "CANCELING", "MANUAL_REVIEW"].includes(order.status)) {
     throw new OrderError(409, `${order.status} 상태는 다시 확인할 필요가 없습니다.`);
   }
-  transition(db, orderNo, order.status, "UNKNOWN", {
+  // issue_id가 있으면 발송된 뒤 취소하다가 멈춘 주문이다.
+  transition(db, orderNo, order.status, order.issue_id ? "CANCELING" : "UNKNOWN", {
     last_error: order.last_error,
     check_count: 0,
     next_check_at: Date.now(),
   });
   await checkOrder(db, getOrder(db, orderNo));
   return getOrder(db, orderNo);
+}
+
+/** 발송사 취소가 성공했을 때만 결제를 취소한다. */
+export async function cancelOrder(db: DatabaseSync, orderNo: string): Promise<Order> {
+  const order = getOrder(db, orderNo);
+  // 취소 버튼을 두 번 눌러도 오류 대신 현재 상태를 돌려준다.
+  if (order.status === "CANCELING" || order.status === "CANCELED") return order;
+  if (order.status !== "ISSUED") {
+    throw new OrderError(409, `${order.status} 상태에서는 취소할 수 없습니다.`);
+  }
+
+  const started = transition(db, orderNo, "ISSUED", "CANCELING", {
+    check_count: 0,
+    next_check_at: Date.now() + IN_FLIGHT_MS,
+  });
+  if (started) {
+    applyCancelResult(db, orderNo, await requestCancel(db, orderNo));
+    scheduleNextCheck(db, orderNo);
+  }
+  return getOrder(db, orderNo);
+}
+
+async function resolveCancel(db: DatabaseSync, orderNo: string): Promise<void> {
+  const result = await lookupIssue(db, orderNo);
+  if (result.kind !== "OK") {
+    applyCancelResult(db, orderNo, result);
+  } else if (result.vendorStatus === "CANCELED") {
+    completeCancel(db, orderNo);
+  } else {
+    // 아직 취소되지 않았다. 다시 취소를 요청한다. 사용된 상품권이면 E301이 온다.
+    applyCancelResult(db, orderNo, await requestCancel(db, orderNo));
+  }
+}
+
+function applyCancelResult(db: DatabaseSync, orderNo: string, result: VendorResult): void {
+  if (result.kind === "OK") {
+    completeCancel(db, orderNo);
+  } else if (result.kind === "REJECTED" && result.code === "E301") {
+    // 상품권이 이미 사용됐으므로 결제를 유지하고 발송 완료로 되돌린다.
+    transition(db, orderNo, "CANCELING", "ISSUED", { last_error: `취소 거절: E301 ${result.message}` });
+  } else if (result.kind !== "UNCLEAR") {
+    // 발송된 주문인데 발송사가 모른다고 하는 등 앞뒤가 맞지 않는 경우다.
+    const reason = result.kind === "REJECTED" ? result.code : "발송사에 기록 없음";
+    transition(db, orderNo, "CANCELING", "MANUAL_REVIEW", { last_error: `취소 확인 필요: ${reason}` });
+  }
+  // UNCLEAR면 CANCELING에 그대로 두고 나중에 다시 확인한다.
+}
+
+/** 상태 변경과 결제 취소 기록을 함께 저장한다. 둘 중 하나만 남는 일이 없다. */
+function completeCancel(db: DatabaseSync, orderNo: string): void {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const changed = transition(db, orderNo, "CANCELING", "CANCELED");
+    if (changed) {
+      db.prepare(
+        "INSERT INTO payment_cancels (order_no, amount, canceled_at) SELECT order_no, amount, ? FROM orders WHERE order_no = ?",
+      ).run(Date.now(), orderNo);
+    }
+    db.exec("COMMIT");
+    if (changed) console.log(`[결제 취소] ${orderNo}`);
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
 }
