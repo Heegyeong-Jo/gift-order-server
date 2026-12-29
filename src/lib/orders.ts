@@ -275,3 +275,29 @@ function completeCancel(db: DatabaseSync, orderNo: string): void {
     throw error;
   }
 }
+
+export function listOrders(db: DatabaseSync, limit = 50): Order[] {
+  return db.prepare("SELECT * FROM orders ORDER BY created_at DESC, rowid DESC LIMIT ?").all(limit) as Order[];
+}
+
+export type ApiCall = {
+  id: number;
+  method: string;
+  url: string;
+  request_body: string | null;
+  outcome: "PENDING" | "RESPONSE" | "TIMEOUT" | "NETWORK_ERROR";
+  http_status: number | null;
+  response_body: string | null;
+  error_message: string | null;
+  requested_at: number;
+  responded_at: number | null;
+};
+
+export function listCalls(db: DatabaseSync, orderNo: string): ApiCall[] {
+  return db
+    .prepare(
+      `SELECT id, method, url, request_body, outcome, http_status, response_body, error_message, requested_at, responded_at
+       FROM api_calls WHERE order_no = ? ORDER BY id`,
+    )
+    .all(orderNo) as ApiCall[];
+}
