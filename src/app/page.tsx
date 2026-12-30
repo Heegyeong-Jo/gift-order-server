@@ -20,14 +20,14 @@ const PRODUCTS = [
   { code: "USED", name: "사용된 상품권 (취소 시 E301)" },
 ];
 
-const PAGE_SIZES = [10, 20, 50];
+const PAGE_SIZES = [5, 10, 20, 50];
 
 const time = (ms: number) => new Date(ms).toLocaleTimeString("ko-KR", { hour12: false });
 
 export default function Page() {
   const [orders, setOrders] = useState<PublicOrder[]>([]);
   const [page, setPage] = useState(1);
-  const [size, setSize] = useState(PAGE_SIZES[0]);
+  const [size, setSize] = useState(10);
   const [count, setCount] = useState({ total: 0, pages: 1 });
   const [detail, setDetail] = useState<{ order: PublicOrder; calls: ApiCall[] } | null>(null);
   const [message, setMessage] = useState("");
