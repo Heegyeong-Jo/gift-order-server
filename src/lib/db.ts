@@ -63,6 +63,6 @@ export function openDb(file: string): DatabaseSync {
 const globalForDb = globalThis as unknown as { db?: DatabaseSync };
 
 export function getDb(): DatabaseSync {
-  globalForDb.db ??= openDb(process.env.DB_PATH ?? path.join(process.cwd(), "data", "orders.db"));
+  globalForDb.db ??= openDb(path.join(process.cwd(), "data", "orders.db"));
   return globalForDb.db;
 }

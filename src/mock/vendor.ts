@@ -28,9 +28,7 @@ export function openVendorDb(file: string): DatabaseSync {
 const globalForVendor = globalThis as unknown as { vendorDb?: DatabaseSync };
 
 export function getVendorDb(): DatabaseSync {
-  globalForVendor.vendorDb ??= openVendorDb(
-    process.env.MOCK_DB_PATH ?? path.join(process.cwd(), "data", "mock-vendor.db"),
-  );
+  globalForVendor.vendorDb ??= openVendorDb(path.join(process.cwd(), "data", "mock-vendor.db"));
   return globalForVendor.vendorDb;
 }
 
