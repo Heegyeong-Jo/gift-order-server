@@ -20,30 +20,43 @@ const PRODUCTS = [
   { code: "USED", name: "사용된 상품권 (취소 시 E301)" },
 ];
 
+const PAGE_SIZES = [10, 20, 50];
+
 const time = (ms: number) => new Date(ms).toLocaleTimeString("ko-KR", { hour12: false });
 
 export default function Page() {
   const [orders, setOrders] = useState<PublicOrder[]>([]);
+  const [page, setPage] = useState(1);
+  const [size, setSize] = useState(PAGE_SIZES[0]);
+  const [count, setCount] = useState({ total: 0, pages: 1 });
   const [detail, setDetail] = useState<{ order: PublicOrder; calls: ApiCall[] } | null>(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   // 결제 시도 하나에 키 하나. 서버의 답을 받기 전까지는 다시 눌러도 같은 키를 보낸다.
   const paymentKey = useRef<string | null>(null);
   const selected = useRef<string | null>(null);
+  const lastRequest = useRef(0);
 
   const refresh = useCallback(async () => {
+    const request = ++lastRequest.current;
     try {
       const orderNo = selected.current;
       const [list, one] = await Promise.all([
-        fetch("/api/orders").then((r) => r.json()),
+        fetch(`/api/orders?page=${page}&size=${size}`).then((r) => r.json()),
         orderNo ? fetch(`/api/orders/${orderNo}`).then((r) => r.json()) : null,
       ]);
-      setOrders(list.orders ?? []);
+      // 페이지를 넘긴 뒤에 이전 페이지의 응답이 늦게 오면 버린다.
+      if (request !== lastRequest.current) return;
+      if (list.orders) {
+        setOrders(list.orders);
+        setCount({ total: list.total, pages: list.pages });
+        setPage((current) => Math.min(current, list.pages));
+      }
       if (one?.order && selected.current === orderNo) setDetail(one);
     } catch {
       setMessage("서버에 연결할 수 없습니다.");
     }
-  }, []);
+  }, [page, size]);
 
   useEffect(() => {
     const first = setTimeout(refresh, 0);
@@ -88,6 +101,8 @@ export default function Page() {
       setMessage("응답을 받지 못했습니다. 다시 눌러도 중복 결제되지 않습니다.");
     }
     setBusy(false);
+    // 방금 만든 주문이 보이도록 첫 페이지로 간다.
+    setPage(1);
     refresh();
   }
 
@@ -141,7 +156,23 @@ export default function Page() {
       </section>
 
       <section>
-        <h2>주문 목록</h2>
+        <div className="toolbar">
+          <h2>주문 목록 <span className="muted">전체 {count.total}건</span></h2>
+          <label>
+            한 페이지에
+            <select
+              value={size}
+              onChange={(e) => {
+                setSize(Number(e.target.value));
+                setPage(1);
+              }}
+            >
+              {PAGE_SIZES.map((n) => (
+                <option key={n} value={n}>{n}개</option>
+              ))}
+            </select>
+          </label>
+        </div>
         <table>
           <thead>
             <tr><th>주문번호</th><th>상품</th><th>금액</th><th>상태</th><th>사유</th><th>주문 시각</th><th></th></tr>
@@ -168,6 +199,11 @@ export default function Page() {
           </tbody>
         </table>
         {orders.length === 0 && <p className="muted">아직 주문이 없습니다.</p>}
+        <nav className="pager" aria-label="주문 목록 페이지">
+          <button disabled={page <= 1} onClick={() => setPage(page - 1)}>이전</button>
+          <span>{page} / {count.pages}</span>
+          <button disabled={page >= count.pages} onClick={() => setPage(page + 1)}>다음</button>
+        </nav>
       </section>
 
       {detail && (

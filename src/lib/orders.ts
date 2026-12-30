@@ -276,8 +276,19 @@ function completeCancel(db: DatabaseSync, orderNo: string): void {
   }
 }
 
-export function listOrders(db: DatabaseSync, limit = 50): Order[] {
-  return db.prepare("SELECT * FROM orders ORDER BY created_at DESC, rowid DESC LIMIT ?").all(limit) as Order[];
+/** 최근 주문부터 size개씩 나눠 돌려준다. 마지막 페이지를 넘으면 마지막 페이지를 돌려준다. */
+export function listOrders(db: DatabaseSync, page = 1, size = 10) {
+  if (!Number.isInteger(page) || page < 1) throw new OrderError(400, "page는 1 이상의 정수여야 합니다.");
+  if (!Number.isInteger(size) || size < 1 || size > 100) {
+    throw new OrderError(400, "size는 1에서 100 사이의 정수여야 합니다.");
+  }
+  const total = Number(db.prepare("SELECT COUNT(*) AS n FROM orders").get()!.n);
+  const pages = Math.max(1, Math.ceil(total / size));
+  const current = Math.min(page, pages);
+  const orders = db
+    .prepare("SELECT * FROM orders ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?")
+    .all(size, (current - 1) * size) as Order[];
+  return { orders, page: current, pages, total };
 }
 
 export type ApiCall = {

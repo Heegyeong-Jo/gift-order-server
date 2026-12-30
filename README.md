@@ -72,7 +72,7 @@ stateDiagram-v2
 | API | 설명 |
 |---|---|
 | `POST /api/orders` | 주문 생성과 발송. `Idempotency-Key` 헤더 필수. 결과를 아직 모르면 202 |
-| `GET /api/orders` | 최근 주문 50건 |
+| `GET /api/orders?page=1&size=10` | 주문 목록. 최근 주문부터 `size`개씩(최대 100) |
 | `GET /api/orders/{order_no}` | 주문 상태와 발송사 호출 기록 |
 | `POST /api/orders/{order_no}/cancel` | 취소 |
 | `POST /api/orders/{order_no}/check` | 결과를 모르는 주문을 바로 확인 |

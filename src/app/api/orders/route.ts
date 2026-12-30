@@ -2,8 +2,12 @@ import { respond, toPublicOrder } from "@/lib/api";
 import { getDb } from "@/lib/db";
 import { createOrder, listOrders, OrderError, parseOrderInput } from "@/lib/orders";
 
-export async function GET() {
-  return respond(() => Response.json({ orders: listOrders(getDb()).map(toPublicOrder) }));
+export async function GET(request: Request) {
+  return respond(() => {
+    const query = new URL(request.url).searchParams;
+    const result = listOrders(getDb(), Number(query.get("page") ?? 1), Number(query.get("size") ?? 10));
+    return Response.json({ ...result, orders: result.orders.map(toPublicOrder) });
+  });
 }
 
 export async function POST(request: Request) {

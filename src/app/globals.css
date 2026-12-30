@@ -22,3 +22,7 @@ td.wrap { white-space: normal; word-break: break-all; min-width: 220px; }
 .status.FAILED { background: #fbe0de; color: #96231b; }
 .status.UNKNOWN, .status.CANCELING, .status.ISSUING { background: #fdeecb; color: #7a4d00; }
 .status.MANUAL_REVIEW { background: #ebe0fb; color: #572a9b; }
+.toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.toolbar h2 { margin: 0; }
+.toolbar label { display: flex; align-items: center; gap: 8px; }
+.pager { display: flex; justify-content: center; align-items: center; gap: 14px; margin-top: 14px; }
