@@ -16,8 +16,8 @@ const STATUS_LABEL: Record<OrderStatus, string> = {
 
 const PRODUCTS = [
   { code: "P001", name: "일반 상품권" },
-  { code: "SOLDOUT", name: "재고 없음 (E200)" },
-  { code: "USED", name: "사용된 상품권 (취소 시 E301)" },
+  { code: "SOLDOUT", name: "[시연] 재고가 없어 발송 실패 (E200)" },
+  { code: "USED", name: "[시연] 받은 뒤 바로 사용함 → 취소 불가 (E301)" },
 ];
 
 const PAGE_SIZES = [5, 10, 20, 50];
