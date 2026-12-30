@@ -1,20 +1,13 @@
 // 발송사의 불안정한 응답을 재현한다.
 import type { VendorReply } from "./vendor.ts";
 
-export const FAULTS = ["NONE", "SLOW", "LOST", "E500_BEFORE", "E500_AFTER"] as const;
-export type Fault = (typeof FAULTS)[number];
+export type Fault = "NONE" | "SLOW" | "LOST" | "E500_BEFORE" | "E500_AFTER";
 
 const SLOW_MS = 7_000;
 const LOST_MS = 30_000;
 
-/** MOCK_FAULT 환경 변수가 있으면 그 상황만 재현하고, 없으면 확률로 고른다. */
-export function pickFault(random: number = Math.random(), forced = process.env.MOCK_FAULT): Fault {
-  if (forced) {
-    if (!(FAULTS as readonly string[]).includes(forced)) {
-      throw new Error(`MOCK_FAULT는 ${FAULTS.join(", ")} 중 하나여야 합니다: ${forced}`);
-    }
-    return forced as Fault;
-  }
+/** 어떤 상황을 재현할지 확률로 고른다. */
+export function pickFault(random: number = Math.random()): Fault {
   if (random < 0.05) return "SLOW"; //        5% 처리는 됐지만 응답이 늦음
   if (random < 0.1) return "LOST"; //         5% 처리도 안 되고 응답도 없음
   if (random < 0.125) return "E500_BEFORE"; // 2.5% 처리하지 못하고 E500

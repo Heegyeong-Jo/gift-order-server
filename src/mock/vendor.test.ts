@@ -43,11 +43,10 @@ test("취소는 여러 번 해도 성공이고, 사용된 상품권은 E301이�
 test("무응답 10%, E500 5% 비율로 오류를 고른다", () => {
   const count: Partial<Record<Fault, number>> = {};
   for (let i = 0; i < 1000; i++) {
-    const fault = pickFault((i + 0.5) / 1000, "");
+    const fault = pickFault((i + 0.5) / 1000);
     count[fault] = (count[fault] ?? 0) + 1;
   }
   assert.deepEqual(count, { SLOW: 50, LOST: 50, E500_BEFORE: 25, E500_AFTER: 25, NONE: 850 });
-  assert.throws(() => pickFault(0, "WRONG"));
 });
 
 test("E500이어도 발송은 됐을 수 있다", async () => {

@@ -72,7 +72,7 @@ test("무작위 오류가 섞여도 우리 기록과 발송사 기록이 일치�
   // 재현할 수 있도록 시드를 고정한 난수를 쓴다. 오류 비율은 실제 설정의 약 3배로 높인다.
   let seed = 42;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const vendor = installFakeVendor(() => pickFault(random() / 3, ""));
+  const vendor = installFakeVendor(() => pickFault(random() / 3));
   const db = openDb(":memory:");
   const products = ["P001", "P001", "P001", "SOLDOUT", "USED"];
 
