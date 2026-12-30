@@ -28,7 +28,7 @@ export default function Page() {
   const [orders, setOrders] = useState<PublicOrder[]>([]);
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(10);
-  const [count, setCount] = useState({ total: 0, pages: 1 });
+  const [count, setCount] = useState({ total: 0, pages: 1, waiting: 0 });
   const [detail, setDetail] = useState<{ order: PublicOrder; calls: ApiCall[] } | null>(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -49,7 +49,7 @@ export default function Page() {
       if (request !== lastRequest.current) return;
       if (list.orders) {
         setOrders(list.orders);
-        setCount({ total: list.total, pages: list.pages });
+        setCount({ total: list.total, pages: list.pages, waiting: list.waiting });
         setPage((current) => Math.min(current, list.pages));
       }
       if (one?.order && selected.current === orderNo) setDetail(one);
@@ -60,12 +60,16 @@ export default function Page() {
 
   useEffect(() => {
     const first = setTimeout(refresh, 0);
-    const timer = setInterval(refresh, 2_000);
-    return () => {
-      clearTimeout(first);
-      clearInterval(timer);
-    };
+    return () => clearTimeout(first);
   }, [refresh]);
+
+  // 결과를 기다리는 주문이 있을 때만 자동으로 새로고침한다.
+  const isWaiting = count.waiting > 0;
+  useEffect(() => {
+    if (!isWaiting) return;
+    const timer = setInterval(refresh, 2_000);
+    return () => clearInterval(timer);
+  }, [isWaiting, refresh]);
 
   async function pay(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -157,7 +161,7 @@ export default function Page() {
 
       <section>
         <div className="toolbar">
-          <h2>주문 목록 <span className="muted">전체 {count.total}건</span></h2>
+          <h2>주문 목록 <span className="muted">전체 {count.total}건{isWaiting && `, 결과 확인 중 ${count.waiting}건`}</span></h2>
           <label>
             한 페이지에
             <select

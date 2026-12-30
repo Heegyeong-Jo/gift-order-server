@@ -6,6 +6,8 @@ export function installFakeVendor(nextFault: () => Fault = () => "NONE") {
   const db = openVendorDb(":memory:");
   const calls: string[] = [];
 
+  console.log = () => {}; // 주문마다 남는 처리 로그가 테스트 결과를 가리지 않게 한다.
+
   globalThis.fetch = async (input, init) => {
     const { pathname } = new URL(String(input));
     const method = init?.method ?? "GET";

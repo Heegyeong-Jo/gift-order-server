@@ -118,7 +118,9 @@ export async function createOrder(
   }
 
   applyIssueResult(db, orderNo, "ISSUING", await requestIssue(db, { order_no: orderNo, ...input }));
-  return { order: getOrder(db, orderNo), created: true };
+  const order = getOrder(db, orderNo);
+  if (order.status === "UNKNOWN") logWaiting(order, "발송 결과를 모름");
+  return { order, created: true };
 }
 
 /** 발송 요청이나 조회 결과를 주문에 반영한다. */
@@ -166,6 +168,16 @@ export async function checkOrder(db: DatabaseSync, order: Order): Promise<void> 
   if (status === "CANCELING") await resolveCancel(db, order.order_no);
   else await resolveIssue(db, order);
   scheduleNextCheck(db, order.order_no);
+
+  const checked = getOrder(db, order.order_no);
+  const label = `${order.check_count + 1}번째 확인`;
+  if (checked.status === "UNKNOWN" || checked.status === "CANCELING") logWaiting(checked, `${label}, 아직 모름`);
+  else console.log(`[확정] ${checked.order_no} ${label} → ${checked.status}`);
+}
+
+function logWaiting(order: Order, message: string): void {
+  const seconds = Math.round((order.next_check_at! - Date.now()) / 1000);
+  console.log(`[확인 대기] ${order.order_no} ${order.status}: ${message}. ${seconds}초 뒤 다시 확인`);
 }
 
 async function resolveIssue(db: DatabaseSync, order: Order): Promise<void> {
@@ -228,6 +240,8 @@ export async function cancelOrder(db: DatabaseSync, orderNo: string): Promise<Or
   if (started) {
     applyCancelResult(db, orderNo, await requestCancel(db, orderNo));
     scheduleNextCheck(db, orderNo);
+    const current = getOrder(db, orderNo);
+    if (current.status === "CANCELING") logWaiting(current, "취소 결과를 모름");
   }
   return getOrder(db, orderNo);
 }
@@ -288,7 +302,11 @@ export function listOrders(db: DatabaseSync, page = 1, size = 10) {
   const orders = db
     .prepare("SELECT * FROM orders ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?")
     .all(size, (current - 1) * size) as Order[];
-  return { orders, page: current, pages, total };
+  // 결과를 기다리는 주문 수. 화면은 이 값이 있을 때만 자동으로 새로고침한다.
+  const waiting = Number(
+    db.prepare("SELECT COUNT(*) AS n FROM orders WHERE status IN ('ISSUING', 'UNKNOWN', 'CANCELING')").get()!.n,
+  );
+  return { orders, page: current, pages, total, waiting };
 }
 
 export type ApiCall = {

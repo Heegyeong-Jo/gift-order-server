@@ -5,7 +5,7 @@ import { listOrders, OrderError } from "./orders.ts";
 
 test("주문 목록을 최근 순서로 나누고, 빠지거나 겹치는 주문이 없다", () => {
   const db = openDb(":memory:");
-  assert.deepEqual(listOrders(db), { orders: [], page: 1, pages: 1, total: 0 });
+  assert.deepEqual(listOrders(db), { orders: [], page: 1, pages: 1, total: 0, waiting: 0 });
 
   const insert = db.prepare(
     `INSERT INTO orders (order_no, idempotency_key, product_code, phone, amount, status, created_at, updated_at)
